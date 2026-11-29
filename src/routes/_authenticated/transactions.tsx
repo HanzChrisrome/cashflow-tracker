@@ -21,12 +21,9 @@ import {
   useReleaseTransaction,
   useDeleteTransaction,
   useTransactions,
+  useTransactionTotals,
 } from "@/features/transactions/hooks";
-import {
-  customDateRange,
-  periodRange,
-  summarizeTransactions,
-} from "@/features/transactions/totals";
+import { customDateRange, periodRange } from "@/features/transactions/totals";
 import { type TransactionItem } from "@/features/transactions/api";
 import type { TransactionsFilter } from "@/features/reports/report-model";
 import { ExportPdfButton } from "@/features/reports/ExportPdfButton";
@@ -81,6 +78,11 @@ function TransactionsPage() {
         : periodRange(filter);
 
   const transactionsQuery = useTransactions({
+    accountId: selectedAccountId,
+    from: range?.start,
+    to: range?.end,
+  });
+  const totalsQuery = useTransactionTotals({
     accountId: selectedAccountId,
     from: range?.start,
     to: range?.end,
@@ -146,10 +148,10 @@ function TransactionsPage() {
     (account) => account.id === selectedAccountId,
   )?.label;
 
-  const summary = summarizeTransactions(transactions);
-  const totalIn = formatPeso(summary.inCentavos / 100);
-  const totalOut = formatPeso(summary.outCentavos / 100);
-  const totalFee = formatPeso(summary.totalFeeCentavos / 100);
+  const totals = totalsQuery.data;
+  const totalIn = formatPeso((totals?.inCentavos ?? 0) / 100);
+  const totalOut = formatPeso((totals?.outCentavos ?? 0) / 100);
+  const totalFee = formatPeso((totals?.totalFeeCentavos ?? 0) / 100);
   const isDateFiltered = filter !== "All Time" && filter !== "Custom Range";
   const emptyMessage = selectedAccountId
     ? "No transactions for this account."

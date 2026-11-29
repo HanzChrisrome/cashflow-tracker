@@ -12,6 +12,7 @@ import { routeTree } from "@/routeTree.gen";
 import { supabase } from "@/lib/supabase";
 import { listAccounts } from "@/features/accounts/api";
 import {
+  fetchTransactionTotals,
   listTransactions,
   releaseTransaction,
 } from "@/features/transactions/api";
@@ -44,6 +45,7 @@ vi.mock("@/features/accounts/api", () => ({
 
 vi.mock("@/features/transactions/api", () => ({
   listTransactions: vi.fn(),
+  fetchTransactionTotals: vi.fn(),
   createTransaction: vi.fn(),
   updateTransaction: vi.fn(),
   deleteTransaction: vi.fn(),
@@ -53,7 +55,18 @@ vi.mock("@/features/transactions/api", () => ({
 const getSession = vi.mocked(supabase.auth.getSession);
 const listAccountsMock = vi.mocked(listAccounts);
 const listTransactionsMock = vi.mocked(listTransactions);
+const fetchTransactionTotalsMock = vi.mocked(fetchTransactionTotals);
 const releaseTransactionMock = vi.mocked(releaseTransaction);
+
+function zeroTotals() {
+  return {
+    inCentavos: 0,
+    outCentavos: 0,
+    netCentavos: 0,
+    totalFeeCentavos: 0,
+    count: 0,
+  };
+}
 
 const accounts = [
   {
@@ -121,6 +134,7 @@ beforeEach(() => {
     data: { session: { user: { id: "user-1", email: "owner@example.com" } } },
   } as never);
   listAccountsMock.mockResolvedValue(accounts);
+  fetchTransactionTotalsMock.mockResolvedValue(zeroTotals());
 });
 
 describe("Transactions page account filter", () => {
@@ -134,6 +148,11 @@ describe("Transactions page account filter", () => {
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(listTransactionsMock).toHaveBeenLastCalledWith(
+        expect.objectContaining(todayBounds()),
+      ),
+    );
+    await waitFor(() =>
+      expect(fetchTransactionTotalsMock).toHaveBeenLastCalledWith(
         expect.objectContaining(todayBounds()),
       ),
     );
@@ -300,14 +319,18 @@ describe("Transactions page period filter", () => {
     await user.click(await screen.findByRole("option", { name: "This Month" }));
 
     const now = new Date();
-    await waitFor(() =>
+    const monthBounds = {
+      from: new Date(now.getFullYear(), now.getMonth(), 1),
+      to: new Date(now.getFullYear(), now.getMonth() + 1, 1),
+    };
+    await waitFor(() => {
       expect(listTransactionsMock).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          from: new Date(now.getFullYear(), now.getMonth(), 1),
-          to: new Date(now.getFullYear(), now.getMonth() + 1, 1),
-        }),
-      ),
-    );
+        expect.objectContaining(monthBounds),
+      );
+      expect(fetchTransactionTotalsMock).toHaveBeenLastCalledWith(
+        expect.objectContaining(monthBounds),
+      );
+    });
     expect(
       await screen.findByText("No transactions in this range."),
     ).toBeInTheDocument();
@@ -346,7 +369,14 @@ describe("Transactions page period filter", () => {
     );
   });
 
-  it("recalculates the summary cards from the filtered data", async () => {
+  it("recalculates the summary cards from the server totals", async () => {
+    fetchTransactionTotalsMock.mockResolvedValue({
+      inCentavos: 0,
+      outCentavos: 10000,
+      netCentavos: 10000,
+      totalFeeCentavos: 0,
+      count: 1,
+    });
     listTransactionsMock.mockResolvedValue([tx("t1", "acc-1", "100")]);
     const user = userEvent.setup();
     renderPage();
@@ -355,6 +385,7 @@ describe("Transactions page period filter", () => {
     expect(await screen.findByText("₱100.00")).toBeInTheDocument();
     expect(screen.getByText("+₱100.00")).toBeInTheDocument();
 
+    fetchTransactionTotalsMock.mockResolvedValue(zeroTotals());
     listTransactionsMock.mockResolvedValue([]);
     await user.click(screen.getByLabelText("Filter by period"));
     await user.click(await screen.findByRole("option", { name: "This Month" }));

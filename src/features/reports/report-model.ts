@@ -9,7 +9,7 @@ import {
 
 export type TransactionsFilter = Period | "All Time" | "Custom Range";
 
-export const ROW_CAP = 2000;
+export const ROW_CAP = 5000;
 
 export function exceedsRowCap(count: number): boolean {
   return count > ROW_CAP;

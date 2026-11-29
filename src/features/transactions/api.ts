@@ -182,6 +182,9 @@ type TransactionRow = {
   released_at: string | null;
 };
 
+export const PAGE_SIZE = 1000;
+export const MAX_ROWS = 10000;
+
 export async function listTransactions({
   accountId,
   from,
@@ -191,40 +194,50 @@ export async function listTransactions({
   from?: Date;
   to?: Date;
 } = {}): Promise<TransactionItem[]> {
-  let query = supabase.from("transactions").select(`
-    id,
-    account_id,
-    type,
-    amount::text,
-    fee::text,
-    count_fee,
-    occurred_at,
-    note,
-    on_hold,
-    released_at,
-    accounts (
-      nickname,
-      providers (name)
-    )
-  `);
-  if (accountId) {
-    query = query.eq("account_id", accountId);
-  }
-  if (from) {
-    query = query.gte("occurred_at", from.toISOString());
-  }
-  if (to) {
-    query = query.lt("occurred_at", to.toISOString());
+  // PostgREST caps responses at max_rows (1000 by default), so the full
+  // list has to be fetched page by page with the filters re-applied.
+  function buildPageQuery() {
+    let query = supabase.from("transactions").select(`
+      id,
+      account_id,
+      type,
+      amount::text,
+      fee::text,
+      count_fee,
+      occurred_at,
+      note,
+      on_hold,
+      released_at,
+      accounts (
+        nickname,
+        providers (name)
+      )
+    `);
+    if (accountId) {
+      query = query.eq("account_id", accountId);
+    }
+    if (from) {
+      query = query.gte("occurred_at", from.toISOString());
+    }
+    if (to) {
+      query = query.lt("occurred_at", to.toISOString());
+    }
+    return query.order("occurred_at", { ascending: false });
   }
 
-  const { data, error } = await query.order("occurred_at", {
-    ascending: false,
-  });
+  const rows: TransactionRow[] = [];
+  while (rows.length < MAX_ROWS) {
+    const { data, error } = await buildPageQuery().range(
+      rows.length,
+      rows.length + PAGE_SIZE - 1,
+    );
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+    rows.push(...(data as unknown as TransactionRow[]));
+    if (data.length < PAGE_SIZE) break;
+  }
 
-  if (error) throw error;
-  if (!data) return [];
-
-  return (data as unknown as TransactionRow[]).map((row) => ({
+  return rows.map((row) => ({
     id: row.id,
     type: row.type as TransactionFormValues["type"],
     accountId: row.account_id,
@@ -242,4 +255,45 @@ export async function listTransactions({
       ? nowLocalInput(new Date(row.released_at))
       : undefined,
   }));
+}
+
+export type TransactionTotals = {
+  inCentavos: number;
+  outCentavos: number;
+  netCentavos: number;
+  totalFeeCentavos: number;
+  count: number;
+};
+
+export async function fetchTransactionTotals({
+  accountId,
+  from,
+  to,
+}: {
+  accountId?: string;
+  from?: Date;
+  to?: Date;
+} = {}): Promise<TransactionTotals> {
+  const { data, error } = await supabase.rpc("transaction_totals", {
+    p_from: from?.toISOString() ?? null,
+    p_to: to?.toISOString() ?? null,
+    p_account_id: accountId ?? null,
+  });
+  if (error) throw error;
+
+  const row = ((Array.isArray(data) ? data[0] : data) ?? {}) as {
+    cash_in?: string | null;
+    cash_out?: string | null;
+    total_fees?: string | null;
+    row_count?: number | null;
+  };
+  const inCentavos = Math.round(Number(row.cash_in ?? 0) * 100);
+  const outCentavos = Math.round(Number(row.cash_out ?? 0) * 100);
+  return {
+    inCentavos,
+    outCentavos,
+    netCentavos: outCentavos - inCentavos,
+    totalFeeCentavos: Math.round(Number(row.total_fees ?? 0) * 100),
+    count: row.row_count ?? 0,
+  };
 }
