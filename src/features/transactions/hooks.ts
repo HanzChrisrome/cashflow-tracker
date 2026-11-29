@@ -8,11 +8,32 @@ import { queryKeys } from "@/lib/query-keys";
 import {
   createTransaction,
   deleteTransaction,
+  fetchTransactionTotals,
   listTransactions,
   releaseTransaction,
   updateTransaction,
 } from "./api";
 import type { TransactionFormValues } from "./schema";
+
+export function useTransactionTotals({
+  accountId,
+  from,
+  to,
+}: {
+  accountId?: string;
+  from?: Date;
+  to?: Date;
+} = {}) {
+  return useQuery({
+    queryKey: queryKeys.transactions.totals({
+      accountId: accountId ?? undefined,
+      from: from?.toISOString(),
+      to: to?.toISOString(),
+    }),
+    queryFn: () => fetchTransactionTotals({ accountId, from, to }),
+    placeholderData: keepPreviousData,
+  });
+}
 
 export function useTransactions({
   accountId,

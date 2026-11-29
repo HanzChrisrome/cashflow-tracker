@@ -19,13 +19,15 @@ import { DEFAULT_WARNING_THRESHOLD } from "@/lib/limit-status";
 import { LimitAlertBanner } from "@/components/dashboard/limit-alert-banner";
 import { useAccounts } from "@/features/accounts/hooks";
 import { RecentTransactionsCard } from "@/features/transactions/RecentTransactionsCard";
-import { useTransactions } from "@/features/transactions/hooks";
+import {
+  useTransactions,
+  useTransactionTotals,
+} from "@/features/transactions/hooks";
 import {
   monthlyCashIn,
   percentChangeLabel,
   periodRange,
   previousPeriodRange,
-  summarizeTransactions,
   type Period,
 } from "@/features/transactions/totals";
 import { useAppSettings } from "@/hooks/use-app-settings";
@@ -41,19 +43,27 @@ function OverviewPage() {
   const settingsQuery = useAppSettings();
   const threshold = settingsQuery.data ?? DEFAULT_WARNING_THRESHOLD;
 
+  const currentRange = periodRange(period);
+  const previousRange = previousPeriodRange(period);
+  const currentTotals = useTransactionTotals({
+    from: currentRange.start,
+    to: currentRange.end,
+  });
+  const previousTotals = useTransactionTotals({
+    from: previousRange.start,
+    to: previousRange.end,
+  });
+
   const transactions = transactionsQuery.data ?? [];
-  const current = summarizeTransactions(transactions, periodRange(period));
-  const previous = summarizeTransactions(
-    transactions,
-    previousPeriodRange(period),
-  );
+  const current = currentTotals.data;
+  const previous = previousTotals.data;
   const cashInChange = percentChangeLabel(
-    current.inCentavos,
-    previous.inCentavos,
+    current?.inCentavos ?? 0,
+    previous?.inCentavos ?? 0,
   );
   const cashOutChange = percentChangeLabel(
-    current.outCentavos,
-    previous.outCentavos,
+    current?.outCentavos ?? 0,
+    previous?.outCentavos ?? 0,
   );
   const chartData = monthlyCashIn(transactions);
   const chartTotal = sumPeso(chartData.map((datum) => datum.total));
@@ -114,7 +124,7 @@ function OverviewPage() {
         <StatCard
           title="Cash In"
           subtitle={period}
-          amount={formatPeso(current.inCentavos / 100)}
+          amount={formatPeso((current?.inCentavos ?? 0) / 100)}
           change={cashInChange?.label}
           trend={cashInChange?.trend}
           footerLabel="View transactions"
@@ -123,7 +133,7 @@ function OverviewPage() {
         <StatCard
           title="Cash Out"
           subtitle={period}
-          amount={formatPeso(current.outCentavos / 100)}
+          amount={formatPeso((current?.outCentavos ?? 0) / 100)}
           change={cashOutChange?.label}
           trend={cashOutChange?.trend}
           footerLabel="View transactions"

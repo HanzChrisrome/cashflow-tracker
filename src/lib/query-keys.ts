@@ -16,5 +16,7 @@ export const queryKeys = {
     all: ["transactions"] as const,
     list: (filters: { accountId?: string; from?: string; to?: string }) =>
       ["transactions", filters] as const,
+    totals: (filters: { accountId?: string; from?: string; to?: string }) =>
+      ["transactions", "totals", filters] as const,
   },
 };

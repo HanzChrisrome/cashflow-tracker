@@ -80,7 +80,7 @@ describe("ExportPdfButton", () => {
     const button = screen.getByRole("button", { name: "Export PDF" });
     expect(button).toBeDisabled();
     expect(
-      screen.getByText(/2,001 transactions exceed the 2,000-row limit/),
+      screen.getByText(/5,001 transactions exceed the 5,000-row limit/),
     ).toBeInTheDocument();
   });
 
