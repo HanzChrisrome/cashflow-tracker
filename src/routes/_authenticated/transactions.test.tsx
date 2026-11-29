@@ -4,7 +4,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -283,5 +283,86 @@ describe("Transactions page account filter", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(router.state.location.search).not.toHaveProperty("new");
     });
+  });
+});
+
+describe("Transactions page period filter", () => {
+  it("queries with the month's midnight-to-midnight bounds", async () => {
+    listTransactionsMock.mockResolvedValue([]);
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(
+      await screen.findByText("No transactions yet today."),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText("Filter by period"));
+    await user.click(await screen.findByRole("option", { name: "This Month" }));
+
+    const now = new Date();
+    await waitFor(() =>
+      expect(listTransactionsMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          from: new Date(now.getFullYear(), now.getMonth(), 1),
+          to: new Date(now.getFullYear(), now.getMonth() + 1, 1),
+        }),
+      ),
+    );
+    expect(
+      await screen.findByText("No transactions in this range."),
+    ).toBeInTheDocument();
+  });
+
+  it("covers the whole 'to' day with an exclusive end bound for custom ranges", async () => {
+    listTransactionsMock.mockResolvedValue([]);
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(
+      await screen.findByText("No transactions yet today."),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText("Filter by period"));
+    await user.click(
+      await screen.findByRole("option", { name: "Custom Range" }),
+    );
+
+    fireEvent.change(screen.getByLabelText("From"), {
+      target: { value: "2026-11-01" },
+    });
+    fireEvent.change(screen.getByLabelText("To"), {
+      target: { value: "2026-11-05" },
+    });
+
+    // The 'to' day is included in full, so the end bound is the next
+    // midnight — and it stays exclusive.
+    await waitFor(() =>
+      expect(listTransactionsMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          from: new Date("2026-11-01T00:00"),
+          to: new Date("2026-11-06T00:00"),
+        }),
+      ),
+    );
+  });
+
+  it("recalculates the summary cards from the filtered data", async () => {
+    listTransactionsMock.mockResolvedValue([tx("t1", "acc-1", "100")]);
+    const user = userEvent.setup();
+    renderPage();
+
+    // The Cash Out card shows the unsigned total; the table row adds a sign.
+    expect(await screen.findByText("₱100.00")).toBeInTheDocument();
+    expect(screen.getByText("+₱100.00")).toBeInTheDocument();
+
+    listTransactionsMock.mockResolvedValue([]);
+    await user.click(screen.getByLabelText("Filter by period"));
+    await user.click(await screen.findByRole("option", { name: "This Month" }));
+
+    await waitFor(() =>
+      expect(screen.queryByText("₱100.00")).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText("+₱100.00")).not.toBeInTheDocument();
+    expect(screen.getAllByText("₱0.00")).toHaveLength(3);
   });
 });
