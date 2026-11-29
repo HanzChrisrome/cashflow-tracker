@@ -214,7 +214,7 @@ export async function listTransactions({
     query = query.gte("occurred_at", from.toISOString());
   }
   if (to) {
-    query = query.lte("occurred_at", to.toISOString());
+    query = query.lt("occurred_at", to.toISOString());
   }
 
   const { data, error } = await query.order("occurred_at", {
